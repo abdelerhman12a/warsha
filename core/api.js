@@ -1,6 +1,26 @@
 // One interface, two runtimes: the local server, or a static page with no backend.
-const LS = 'warsha.sessions.v1';
-const LSCFG = 'warsha.config.v1';
+const LS = 'warsha.sessions.v1';      // chat sessions (no credentials)
+const LSUI = 'warsha.ui.v1';          // language and default mode only
+const LSCFG = 'warsha.config.v1';     // legacy key: older builds wrote provider keys here
+
+// Provider config, API key included, lives in memory for the life of the page only.
+// Nothing in this module writes it to localStorage, sessionStorage or IndexedDB.
+const mem = { providers: {} };
+
+// Remove any provider config an older build left in this origin's storage. Runs when
+// this module loads, so a key stored by the previous build is wiped on first open.
+export function purgeLegacyConfig() {
+  try { localStorage.removeItem(LSCFG); } catch {}
+  try { sessionStorage.removeItem(LSCFG); } catch {}
+}
+purgeLegacyConfig();
+
+// Drop the in-memory key and any leftover stored entry.
+export function forgetProviderKeys() {
+  mem.providers = {};
+  purgeLegacyConfig();
+  return { providers: {} };
+}
 
 const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const writeJSON = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -38,9 +58,9 @@ export const localApi = {
 
 export const webApi = {
   mode: 'web',
-  async health() { return { ok: true, mode: 'web', engine_ready: Object.values(readJSON(LSCFG, {}).providers || {}).some((p) => p.api_key || p.id === 'ollama') }; },
+  async health() { return { ok: true, mode: 'web', engine_ready: Object.values(mem.providers || {}).some((p) => p.api_key || p.id === 'ollama') }; },
   async state() {
-    const cfg = readJSON(LSCFG, { providers: {}, model: '' });
+    const cfg = { providers: mem.providers };
     const sessions = readJSON(LS, []);
     return {
       mode: 'web', engine_ready: Object.values(cfg.providers || {}).some((p) => p.api_key || p.id === 'ollama'),
@@ -49,15 +69,12 @@ export const webApi = {
     };
   },
   async saveProviders(providers) {
-    const cfg = readJSON(LSCFG, { providers: {} });
-    cfg.providers = { ...(cfg.providers || {}), ...providers };
-    writeJSON(LSCFG, cfg);
-    return { providers: cfg.providers };
+    mem.providers = { ...(mem.providers || {}), ...providers };
+    return { providers: mem.providers };
   },
   async syncModels() { throw new Error('sync needs the local app; in the browser paste the model name instead'); },
   async testProvider(id) {
-    const cfg = readJSON(LSCFG, { providers: {} }).providers || {};
-    const p = cfg[id];
+    const p = (mem.providers || {})[id];
     if (!p || !p.base_url) throw new Error('no base URL saved for ' + id);
     const headers = {};
     if (p.api_key) headers.authorization = 'Bearer ' + p.api_key;
@@ -84,8 +101,7 @@ export const webApi = {
   async projectFiles() { return { listing: '' }; },
   async checkpoints() { return { checkpoints: [] }; },
   async chatStream(body) {
-    const cfg = readJSON(LSCFG, { providers: {} });
-    const p = (cfg.providers || {})[body.provider];
+    const p = (mem.providers || {})[body.provider];
     if (!p || !p.base_url) throw new Error('no provider configured in this browser');
     const headers = { 'content-type': 'application/json' };
     if (p.api_key) headers.authorization = 'Bearer ' + p.api_key;
@@ -107,4 +123,4 @@ export async function detectApi() {
   } catch {}
   return webApi;
 }
-export { readJSON, writeJSON, LSCFG };
+export { readJSON, writeJSON, LSCFG, LSUI };
