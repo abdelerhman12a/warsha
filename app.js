@@ -1,4 +1,4 @@
-import { detectApi, readJSON, writeJSON, LSCFG } from './core/api.js';
+import { detectApi, readJSON, writeJSON, LSUI, forgetProviderKeys } from './core/api.js';
 import { runTurn } from './core/loop.js';
 import { summarizeCall, riskLabel } from './core/tools.js';
 import { FEATURES, UPSTREAM } from './features.js';
@@ -32,7 +32,7 @@ const I18N = {
     'risk.write': 'تعديل ملفات', 'risk.risky': 'أمر محفوف', 'risk.danger': 'أمر خطير', 'risk.safe': 'قراءة',
     'tool.running': 'بيشتغل…', 'tool.ok': 'تم', 'tool.fail': 'فشل', 'tool.blocked': 'اتمنع',
     'todos': 'خطة الشغل',
-    'settings.title': 'المزوّدات', 'settings.sub': 'كل الحاجات هنا مجانية: مفيش خطة مدفوعة ومفيش كارت. المفتاح بيتخزن على جهازك بس.',
+    'settings.title': 'المزوّدات', 'settings.sub': 'كل الحاجات هنا مجانية: مفيش خطة مدفوعة ومفيش كارت. المفتاح بيفضل في التاب ده بس ومش بيتحفظ؛ بعد أي ريفريش هتلزقه تاني.',
     'settings.key': 'المفتاح (API key)', 'settings.model': 'اسم الموديل', 'settings.base': 'الرابط',
     'settings.save': 'حفظ', 'settings.sync': 'مزامنة الموديلات', 'settings.saved': 'اتحفظ', 'settings.test': 'اختبار الاتصال', 'settings.active': 'المستخدم دلوقتي', 'settings.testok': 'الاتصال شغال', 'settings.testfail': 'الاتصال فشل', 'settings.models': 'موديل',
     'settings.getkey': 'هات مفتاح من هنا', 'settings.enabled': 'مفعّل',
@@ -47,13 +47,15 @@ const I18N = {
     'new': 'جلسة جديدة', 'sessions': 'الجلسات', 'delete': 'حذف',
     'error': 'خطأ', 'copied': 'اتنسخ',
     'engine.ready': 'جاهز', 'engine.demo': 'تجريبي', 'engine.nokey': 'محتاج مفتاح', 'retry': 'جرّب تاني',
-    'setup.title': 'خلّينا نوصّل موديل مجاني', 'setup.sub': 'أربع خطوات، دقيقة واحدة. المفتاح بيتخزن في متصفحك بس ومش بيتبعت لحد غير المزوّد.',
+    'setup.title': 'خلّينا نوصّل موديل مجاني', 'setup.sub': 'أربع خطوات، دقيقة واحدة. المفتاح بيفضل في التاب ده بس ومش بيتحفظ.',
     'setup.s1': 'اختار مزوّد مجاني', 'setup.s2': 'هات مفتاح من المزوّد', 'setup.s3': 'الصق المفتاح واختبره', 'setup.s4': 'اختار موديل وابدأ',
     'setup.openkeys': 'افتح صفحة المفاتيح', 'setup.paste': 'الصق المفتاح هنا', 'setup.test': 'اختبر المفتاح', 'setup.start': 'ابدأ الشات',
     'setup.base': 'الرابط (لو عندك سيرفر خاص)', 'setup.needkey': 'لازم تحط المفتاح الأول.', 'setup.testing': 'بجرّب…', 'setup.step4wait': 'اختبر المفتاح الأول.',
+    'setup.keywhere': 'المفتاح بيفضل في التاب ده بس، وبيتبعت للمزوّد اللي اخترته بس، ومش بيتحفظ.',
+    'setup.forget': 'امسح المفتاح', 'setup.forgotten': 'المفتاح اتشال من الذاكرة، وأي نسخة قديمة كانت متخزنة اتمسحت.',
     'noengine.title': 'مفيش مزوّد مفعّل',
     'noengine.body': 'اختار مزوّد وحط مفتاحك في الإعدادات. من غير مفتاح مفيش رد خالص.',
-    'web.note': 'دي نسخة الويب: الشات بيشتغل بمفتاحك في المتصفح، لكن الأدوات (قراءة/كتابة/ترمنال) محتاجة التطبيق المحلي.',
+    'web.note': 'دي نسخة الويب: الشات بيشتغل بمفتاحك في التاب ده بس ومش بيتحفظ، لكن الأدوات (قراءة/كتابة/ترمنال) محتاجة التطبيق المحلي.',
     'tools.note': 'الأدوات شغالة في الوضع المحلي فقط.'
   },
   en: {
@@ -71,7 +73,7 @@ const I18N = {
     'risk.write': 'file write', 'risk.risky': 'risky command', 'risk.danger': 'dangerous command', 'risk.safe': 'read',
     'tool.running': 'running…', 'tool.ok': 'done', 'tool.fail': 'failed', 'tool.blocked': 'blocked',
     'todos': 'Plan',
-    'settings.title': 'Providers', 'settings.sub': 'Everything here is free: no paid plan, no card. The key is stored on your device only.',
+    'settings.title': 'Providers', 'settings.sub': 'Everything here is free: no paid plan, no card. The key stays in this tab and is not saved; after a reload you paste it again.',
     'settings.key': 'API key', 'settings.model': 'Model id', 'settings.base': 'Base URL',
     'settings.save': 'Save', 'settings.sync': 'Sync models', 'settings.saved': 'Saved', 'settings.test': 'Test connection', 'settings.active': 'in use', 'settings.testok': 'Connection works', 'settings.testfail': 'Connection failed', 'settings.models': 'models',
     'settings.getkey': 'Get a key here', 'settings.enabled': 'Enabled',
@@ -86,13 +88,15 @@ const I18N = {
     'new': 'New session', 'sessions': 'Sessions', 'delete': 'Delete',
     'error': 'Error', 'copied': 'Copied',
     'engine.ready': 'ready', 'engine.demo': 'demo', 'engine.nokey': 'needs key', 'retry': 'Try again',
-    'setup.title': 'Let us connect a free model', 'setup.sub': 'Four steps, one minute. The key stays in your browser and only goes to the provider.',
+    'setup.title': 'Let us connect a free model', 'setup.sub': 'Four steps, one minute. The key stays in this tab only and is not saved.',
     'setup.s1': 'Pick a free provider', 'setup.s2': 'Get a key from the provider', 'setup.s3': 'Paste the key and test it', 'setup.s4': 'Pick a model and start',
     'setup.openkeys': 'Open the keys page', 'setup.paste': 'Paste the key here', 'setup.test': 'Test the key', 'setup.start': 'Start chatting',
     'setup.base': 'Base URL (only if you have your own server)', 'setup.needkey': 'Paste the key first.', 'setup.testing': 'Testing…', 'setup.step4wait': 'Test the key first.',
+    'setup.keywhere': 'The key stays in this tab, goes only to the provider you picked, and is not saved.',
+    'setup.forget': 'Clear the key', 'setup.forgotten': 'Key cleared from memory, and any older stored copy was deleted.',
     'noengine.title': 'No provider enabled',
     'noengine.body': 'Pick a provider and paste your key in settings. With no key there is no reply at all.',
-    'web.note': 'This is the web build: chat works with your key in the browser, but tools (files, terminal) need the local app.',
+    'web.note': 'This is the web build: chat works with your key held in this tab (not saved), but tools (files, terminal) need the local app.',
     'tools.note': 'Tools run in local mode only.'
   }
 };
@@ -180,8 +184,10 @@ function renderSetup() {
     (cur.key_url ? '<a class="btn btn-block" style="display:block;text-align:center;text-decoration:none" href="' + esc(cur.key_url) + '" target="_blank" rel="noreferrer">' + t('setup.openkeys') + ' ↗</a>' : '<p class="hint">' + esc(S.lang === 'ar' ? (cur.free_note_ar || '') : (cur.free_note || '')) + '</p>') +
     '</div></div>');
   steps.push('<div class="card step"><div class="stepnum">3</div><div class="stepbody"><b>' + t('setup.s3') + '</b>' +
+    '<p class="hint" id="setup-keywhere" style="margin:6px 0 4px">' + t('setup.keywhere') + '</p>' +
     '<label class="field">' + t('setup.paste') + '<input id="setup-key" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.setup.key) + '" placeholder="sk-…"></label>' +
     '<button class="btn btn-primary btn-block" id="setup-test" ' + (S.setup.busy ? 'disabled' : '') + '>' + (S.setup.busy ? t('setup.testing') : t('setup.test')) + '</button>' +
+    '<button class="btn btn-ghost btn-block" id="setup-forget" style="margin-top:6px">' + t('setup.forget') + '</button>' +
     (S.setup.msg ? '<div class="banner ' + (S.setup.ok ? 'info' : 'danger') + '" style="margin-top:8px">' + esc(S.setup.msg) + '</div>' : '') +
     '</div></div>');
   steps.push('<div class="card step"><div class="stepnum">4</div><div class="stepbody"><b>' + t('setup.s4') + '</b>' +
@@ -207,6 +213,8 @@ function renderSetup() {
   if (modelEl) modelEl.addEventListener('change', () => { S.setup.model = modelEl.value; });
   const startBtn = $('#setup-start');
   if (startBtn) startBtn.addEventListener('click', setupStart);
+  const forgetBtn = $('#setup-forget');
+  if (forgetBtn) forgetBtn.addEventListener('click', () => forgetKey());
 }
 
 async function setupTest() {
@@ -415,6 +423,7 @@ function renderSettings() {
     (S.mode === 'web' ? '<div class="banner info">' + t('web.note') + '</div>' : '') +
     '<div class="card"><h3>' + t('settings.title') + '</h3><p>' + t('settings.sub') + '</p>' +
     '<label class="field">' + t('settings.lang') + '<select data-lang><option value="ar"' + (S.lang === 'ar' ? ' selected' : '') + '>العربية</option><option value="en"' + (S.lang === 'en' ? ' selected' : '') + '>English</option></select></label>' +
+    '<button class="btn btn-ghost btn-block" data-forget style="margin-top:8px">' + t('setup.forget') + '</button>' +
     '</div>' + cards +
     '<div class="card"><h3>' + t('sessions') + '</h3>' +
     '<button class="btn btn-block" data-act="new-session">＋ ' + t('new') + '</button>' +
@@ -428,6 +437,7 @@ function renderSettings() {
   document.querySelectorAll('[data-enable]').forEach((b) => b.addEventListener('click', () => toggleProvider(b.dataset.enable)));
   const langSel = document.querySelector('[data-lang]');
   if (langSel) langSel.addEventListener('change', () => { S.lang = langSel.value; applyLang(); render(); });
+  document.querySelectorAll('[data-forget]').forEach((b) => b.addEventListener('click', () => forgetKey()));
   document.querySelectorAll('[data-open]').forEach((row) => row.addEventListener('click', async () => {
     try {
       const full = await S.api.getSession(row.dataset.open);
@@ -500,6 +510,19 @@ async function toggleProvider(id) {
   const cur = S.providers[id] || {};
   await S.api.saveProviders({ [id]: { enabled: !cur.enabled } });
   if (S.api.mode === 'local') { const st = await S.api.state(); S.providers = st.providers; S.engineReady = st.engine_ready; }
+  render();
+}
+
+function forgetKey() {
+  forgetProviderKeys();
+  if (S.mode === 'web') {
+    S.providers = {};
+    S.engineReady = false;
+    S.model = '';
+    S.provider = '';
+  }
+  S.setup.key = ''; S.setup.ok = false; S.setup.models = []; S.setup.msg = '';
+  toast(t('setup.forgotten'), 3000);
   render();
 }
 
@@ -661,7 +684,7 @@ function render() {
 async function boot() {
   S.api = await detectApi();
   S.mode = S.api.mode;
-  const cfg = readJSON(LSCFG, { lang: 'ar', mode: 'code' });
+  const cfg = readJSON(LSUI, { lang: 'ar', mode: 'code' });
   S.lang = cfg.lang || 'ar';
   S.mode_ = cfg.mode || 'code';
   applyLang();
@@ -686,7 +709,7 @@ async function boot() {
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('#lang-btn').addEventListener('click', () => {
     S.lang = S.lang === 'ar' ? 'en' : 'ar';
-    writeJSON(LSCFG, { ...readJSON(LSCFG, {}), lang: S.lang, mode: S.mode_ });
+    writeJSON(LSUI, { ...readJSON(LSUI, {}), lang: S.lang, mode: S.mode_ });
     applyLang();
     render();
   });
